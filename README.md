@@ -1,6 +1,7 @@
 # HarvestBridge AI — US Food Equity & Food Desert Multi-Agent System
 
-**Google Cloud Agents for Impact Digital Hackathon — Food Equity Track**
+**Google Cloud Agents for Impact Digital Hackathon — Food Equity Track**  
+**Live Deployment (Google Cloud Run `us-west1` + BigQuery GIS):** https://harvestbridge-food-equity-102253373633.us-west1.run.app
 
 HarvestBridge AI is a dual-mode agentic AI platform built with **Google Agent Development Kit (ADK v2)**, **Gemini (`gemini-3.5-flash-lite`)**, **BigQuery GIS**, and **Cloud Run** to diagnose and close food deserts across **Oregon → Pacific Northwest (OR, WA, ID) → All 50 US States + DC**.
 

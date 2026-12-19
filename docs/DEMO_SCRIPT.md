@@ -2,7 +2,7 @@
 
 **Target Event:** Google Cloud Agents for Impact Digital Hackathon (Phase III)  
 **Target Length:** 2 minutes 30 seconds  
-**Live App URL:** `<YOUR_CLOUD_RUN_URL>`
+**Live App URL:** https://harvestbridge-food-equity-102253373633.us-west1.run.app
 
 ---
 
