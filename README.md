@@ -1,13 +1,19 @@
 # HarvestBridge AI — US Food Equity & Food Desert Multi-Agent System
 
-**Google Cloud Agents for Impact Digital Hackathon — Food Equity Track**  
-**Live Deployment (Google Cloud Run `us-west1` + BigQuery GIS):** https://harvestbridge-food-equity-102253373633.us-west1.run.app
+**Google Cloud Agents for Impact Digital Hackathon — Food Equity Track**
 
-HarvestBridge AI is a dual-mode agentic AI platform built with **Google Agent Development Kit (ADK v2)**, **Gemini (`gemini-3.5-flash-lite`)**, **BigQuery GIS**, and **Cloud Run** to diagnose and close food deserts across **Oregon → Pacific Northwest (OR, WA, ID) → All 50 US States + DC**.
+* **Live App (Google Cloud Run `us-west1` + BigQuery GIS):** https://harvestbridge-food-equity-102253373633.us-west1.run.app
+* **Live Health Endpoint:** https://harvestbridge-food-equity-102253373633.us-west1.run.app/api/health
+* **GitHub Repository:** https://github.com/sanzgiri/harvestbridge-food-equity
+
+### Documentation
+* **[What, Why, and How (`docs/WHAT_WHY_HOW.md`)](docs/WHAT_WHY_HOW.md)** — Full problem statement, why Oregon → PNW → US matters, multi-agent ADK architecture, scoring & counterfactual math, and data provenance.
+* **[2.5-Minute Demo Script (`docs/DEMO_SCRIPT.md`)](docs/DEMO_SCRIPT.md)** — Shot-by-shot live demo walkthrough for judges.
+* **[License (`LICENSE`)](LICENSE)** — Apache License 2.0.
 
 ---
 
-## Nationwide Scale (Real 2025 Federal Data)
+## Nationwide Scale (Real 2025 Federal Data in BigQuery GIS)
 
 Powered by the **2025 USDA Economic Research Service (ERS) SNAP-Authorized Retailer Access Map (SRAM)** road driving-distance dataset joined with the **U.S. Census Bureau 2023 National Tract Gazetteer**:
 
@@ -19,12 +25,57 @@ Powered by the **2025 USDA Economic Research Service (ERS) SNAP-Authorized Retai
 
 ---
 
-## What Makes HarvestBridge AI Different
+## How to Use the Live Web App
 
-1. **Urban + Rural/Frontier Dual-Desert Lens:** Unlike city-only walkability maps, HarvestBridge models both urban transit deserts (East Portland / Rockwood, South Tacoma, North Salem) and frontier/tribal driving-distance deserts (Malheur, Harney, Klamath, Warm Springs, Navajo Nation, Pine Ridge) using real road-network driving-distance flags.
-2. **Food Desert Fragility Score (Early Warning):** Surfaces **2,282 single-grocer "near-desert" tracts nationwide** (26 in Oregon) that rely on a single anchor supermarket — where one store closure or wildfire/winter supply shock instantly plunges residents into food-desert status.
-3. **Counterfactual Intervention Simulator (True Agentic Planning):** Simulates placing a `mobile_pantry`, upgrading existing corner stores (`corner_store_upgrade` with SNAP EBT + cold produce coolers), launching a `farmers_market_snap` (Double Up Food Bucks), or building a rural `community_cold_hub` — computing low-income & zero-vehicle households lifted, before→after severity, cost per household, and generating citation-ready **USDA HFFI / GusNIP / LFPA grant briefs** with exact 11-digit Census Tract FIPS codes.
-4. **Closed-Loop Resident Navigator Mode:** Shares the exact same geospatial engine to help families (including no-car / transit-dependent residents) find nearby food pantries, WIC/SNAP grocers, and Double Up Food Bucks markets.
+Open **https://harvestbridge-food-equity-102253373633.us-west1.run.app** in any browser (no login required):
+
+1. **Choose a Geographic Scope (Top Bar):**
+   * **Oregon Pilot** (`998` tracts) → **PNW (OR·WA·ID)** (`3,230` tracts) → **United States** (`82,986` tracts).
+   * Top KPI cards update live from BigQuery GIS aggregations; map markers highlight the highest-severity deserts (red/orange) and fragile single-grocer alerts (amber).
+2. **Use Planner & Simulator Mode (Default):**
+   * **Click any tract dot on the map** to inspect its exact 11-digit Census Tract FIPS, severity & fragility scores, SNAP/zero-vehicle counts, and click **Simulate Mobile Pantry Here**, **Simulate Corner-Store SNAP Upgrade**, or **Draft USDA Grant Brief**.
+   * **Click the amber "Fragile Single-Grocer Alerts" KPI card** to immediately surface single-point-of-failure communities at risk of flipping into deserts if one supermarket closes.
+   * **Chat with the ADK Multi-Agent Coordinator** using the quick-prompt chips or custom questions:
+     * *"Rank Oregon urban vs rural/frontier food deserts"*
+     * *"Show fragile single-grocer alerts in PNW"*
+     * *"Simulate a mobile pantry in Rockwood and compare with a corner-store SNAP upgrade"*
+     * *"Draft a USDA HFFI grant brief for Malheur County"*
+   * Expand **ADK Agent & GIS Tool Trace** under any response to inspect which ADK sub-agents and BigQuery GIS tools ran.
+3. **Switch to Resident Navigator Mode (Top Bar):**
+   * Ask in plain language for local food assistance, including no-car / transit and SNAP/WIC filters:
+     * *"Find transit-accessible pantries near Rockwood (no car)"*
+     * *"Where can I use Double Up Food Bucks in Portland?"*
+     * *"Food pantries near Burns, OR"*
+     * *"SNAP & WIC resources in South Tacoma"*
+
+---
+
+## REST API Usage Examples
+
+You can also query the live Cloud Run backend directly:
+
+```bash
+BASE="https://harvestbridge-food-equity-102253373633.us-west1.run.app"
+
+# 1. Health & active backend check
+curl -s "$BASE/api/health"
+
+# 2. Regional KPI rollup (scope: oregon | pnw | us)
+curl -s "$BASE/api/summary?scope=oregon"
+
+# 3. Top priority food deserts & fragile alerts
+curl -s "$BASE/api/tracts?scope=pnw&status=priority&limit=10"
+
+# 4. Run a counterfactual intervention simulation (BigQuery GIS ST_DWITHIN)
+curl -s -X POST "$BASE/api/simulate" \
+  -H "Content-Type: application/json" \
+  -d '{"target_query": "Rockwood", "intervention_type": "mobile_pantry"}'
+
+# 5. Chat with the live Google ADK v2 multi-agent system
+curl -s -X POST "$BASE/api/chat" \
+  -H "Content-Type: application/json" \
+  -d '{"message": "Show fragile single-grocer alerts in Oregon", "mode": "planner", "scope": "oregon"}'
+```
 
 ---
 
@@ -32,7 +83,7 @@ Powered by the **2025 USDA Economic Research Service (ERS) SNAP-Authorized Retai
 
 ```mermaid
 flowchart LR
-    U[Planner / Resident Web UI<br/>Leaflet Map + Chat + Live ADK Trace] --> API[FastAPI Server<br/>Cloud Run]
+    U[Planner / Resident Web UI<br/>Leaflet Map + Chat + Live ADK Trace] --> API[FastAPI Server<br/>Cloud Run us-west1]
     API --> COORD[Google ADK v2 Root Coordinator<br/>harvestbridge_coordinator]
     COORD --> A1[desert_analyst_agent<br/>Urban/Frontier + Fragility Scoring]
     COORD --> A2[intervention_planner_agent<br/>Counterfactual Simulator + Grant Briefs]
@@ -46,39 +97,86 @@ flowchart LR
 
 ---
 
-## Quick Start (Local with `uv`)
+## Local Development Setup (with `uv`)
+
+### Prerequisites
+* Python 3.12+ and [`uv`](https://docs.astral.sh/uv/)
+* A Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey) *(optional — without a key, the app still runs locally in deterministic tool mode)*
+
+### Steps
 
 ```bash
-source "$HOME/.local/bin/env"
-uv sync
-cp .env.example .env
-# Add GOOGLE_API_KEY (or set GOOGLE_GENAI_USE_VERTEXAI=TRUE + GOOGLE_CLOUD_PROJECT)
+git clone https://github.com/sanzgiri/harvestbridge-food-equity.git
+cd harvestbridge-food-equity
 
-# Option A: Fast starter seed (46 curated Oregon/PNW/US landmark tracts)
+# Activate uv environment and install dependencies
+source "$HOME/.local/bin/env"   # if uv is installed in ~/.local/bin
+uv sync
+
+# Configure environment variables
+cp .env.example .env
+# Edit .env and set GOOGLE_API_KEY=your-key-here
+
+# Load data (choose Option A for instant offline seed, or Option B for full US federal dataset)
+# Option A: Curated 46 Oregon/PNW/US landmark tracts (instant, offline)
 uv run python scripts/seed_local_db.py
 
-# Option B: Full nationwide 2025 USDA ERS SRAM + US Census Gazetteer (82,986 tracts)
+# Option B: Full 2025 USDA ERS SRAM + 2023 US Census Gazetteer (82,986 US Census tracts)
 uv run python scripts/fetch_usda_data.py --download
 
-# Launch interactive Map + Chat Web UI + ADK API
+# Start the Map + Chat Web UI and FastAPI server
 uv run uvicorn harvestbridge.api:app --reload --port 8080
-# Open http://127.0.0.1:8080
+# Visit http://127.0.0.1:8080
 
 # Or launch Google ADK's built-in developer console
 uv run adk web .
+
+# Run automated test suite
+uv run pytest -v
 ```
 
 ---
 
-## Deploy to Google Cloud (BigQuery GIS + Cloud Run)
+## Deploy to Your Own Google Cloud Project (BigQuery GIS + Cloud Run)
 
 ```bash
-# Authenticate with your personal Google Cloud account
+# 1. Authenticate with Google Cloud CLI
 gcloud auth login
 gcloud auth application-default login
 
-# Enable APIs, upload 82,986 GIS tracts to BigQuery, and deploy to Cloud Run
-./scripts/deploy_cloud_run.sh YOUR_GCP_PROJECT_ID us-west1
+# 2. Load 82,986 tracts into BigQuery GIS & deploy to Cloud Run (us-west1)
+./scripts/deploy_cloud_run.sh YOUR_GCP_PROJECT_ID us-west1 YOUR_GEMINI_API_KEY
+```
+
+The deployment script enables `bigquery`, `aiplatform`, `run`, `cloudbuild`, and `artifactregistry`, creates `<project>.food_equity` with `GEOGRAPHY` columns (`ST_GEOGPOINT`), and deploys the container to Cloud Run.
+
+---
+
+## Project Structure
+
+```text
+├── src/harvestbridge/
+│   ├── agents.py          # Google ADK v2 root coordinator + 3 specialist sub-agents
+│   ├── tools.py           # 6 geospatial & counterfactual ADK tools + map-sync hooks
+│   ├── runtime.py         # ADK Runner + InMemorySessionService + deterministic fallback
+│   ├── data_layer.py      # BigQuery GIS repository + SQLite geospatial mirror
+│   ├── api.py             # FastAPI REST endpoints + static UI server
+│   ├── models.py          # Pydantic schemas & FIPS/ZIP validators
+│   ├── seed_data.py       # Curated Oregon/PNW/US landmarks & food resource network
+│   └── static/            # Interactive Leaflet Map + Dual-Mode Chat + Simulation HUD
+├── food_equity_agent/
+│   └── agent.py           # Standard `adk web` / `adk run` entry point (`root_agent`)
+├── scripts/
+│   ├── fetch_usda_data.py # Automated 2025 USDA ERS SRAM + Census Gazetteer ingestion
+│   ├── load_bigquery.py   # Uploads tracts/resources to BigQuery GIS with GEOGRAPHY
+│   ├── seed_local_db.py   # Seeds local SQLite mirror
+│   └── deploy_cloud_run.sh# End-to-end GCP deployment script
+├── docs/
+│   ├── WHAT_WHY_HOW.md    # Detailed What / Why / How narrative & methodology
+│   └── DEMO_SCRIPT.md     # 2.5-minute hackathon demo script
+├── tests/                 # Automated pytest suite
+├── Dockerfile             # Production Cloud Run container (uv + Python 3.12)
+└── LICENSE                # Apache 2.0
 ```
 
 ---
@@ -86,8 +184,8 @@ gcloud auth application-default login
 ## Data Sources & Attribution
 
 * **USDA Economic Research Service (ERS)** — *2025 SNAP-Authorized Retailer Access Map (SRAM)* (General Tract Characteristics & Driving Distance datasets): https://www.ers.usda.gov/data-products/food-access-research-atlas/download-the-data/
-* **U.S. Census Bureau** — *2023 National Census Tract Gazetteer Files* (2020-era Census Tract centroids): https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2023_Gazetteer/
-* **Oregon & PNW Regional Food Access Network** — Oregon Food Bank, Double Up Food Bucks Oregon, WA SNAP Market Match, and regional community food hubs.
+* **U.S. Census Bureau** — *2023 National Census Tract Gazetteer Files*: https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2023_Gazetteer/
+* **Regional Food Access Networks** — Oregon Food Bank, Double Up Food Bucks Oregon, WA SNAP Market Match, and regional community pantries.
 
 ## License
 
