@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HarvestBridge AI — Food Equity &amp; Food Desert Agent</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-mark">HB</div>
+      <div>
+        <h1>HarvestBridge AI <span class="badge-accent">Agents for Impact</span></h1>
+        <p class="subtitle">Dual-Mode Food Equity &amp; Food Desert Intelligence · Oregon → PNW → US</p>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="segmented" id="scope-switcher" role="group" aria-label="Region scope">
+        <button class="seg-btn active" data-scope="oregon">Oregon Pilot</button>
+        <button class="seg-btn" data-scope="pnw">PNW (OR·WA·ID)</button>
+        <button class="seg-btn" data-scope="us">United States</button>
+      </div>
+
+      <div class="segmented" id="mode-switcher" role="group" aria-label="Agent mode">
+        <button class="seg-btn active" data-mode="planner">Planner &amp; Simulator</button>
+        <button class="seg-btn" data-mode="resident">Resident Navigator</button>
+      </div>
+
+      <div class="status-pills">
+        <span class="pill" id="backend-pill">Backend: loading...</span>
+        <span class="pill" id="llm-pill">ADK: checking...</span>
+      </div>
+    </div>
+  </header>
+
+  <section class="kpi-strip" id="kpi-strip">
+    <div class="kpi-card">
+      <span class="kpi-label">Active Food Deserts</span>
+      <strong class="kpi-val" id="kpi-deserts">—</strong>
+      <span class="kpi-sub" id="kpi-split">Urban vs Rural/Frontier</span>
+    </div>
+    <div class="kpi-card">
+      <span class="kpi-label">Residents in Deserts</span>
+      <strong class="kpi-val" id="kpi-pop">—</strong>
+      <span class="kpi-sub" id="kpi-hh">SNAP &amp; Zero-Vehicle HH</span>
+    </div>
+    <div class="kpi-card kpi-warn" id="kpi-fragile-card" title="Click to highlight single-grocer fragile tracts">
+      <span class="kpi-label">Fragile Single-Grocer Alerts</span>
+      <strong class="kpi-val" id="kpi-fragile">—</strong>
+      <span class="kpi-sub">1 store closure → instant desert</span>
+    </div>
+    <div class="kpi-card kpi-good">
+      <span class="kpi-label">Food Access Network</span>
+      <strong class="kpi-val" id="kpi-resources">—</strong>
+      <span class="kpi-sub" id="kpi-dufb">Double Up Markets &amp; Upgrade Sites</span>
+    </div>
+  </section>
+
+  <main class="workspace">
+    <section class="map-pane">
+      <div class="map-toolbar">
+        <div class="legend">
+          <span><i class="dot dot-severe"></i> Severe Desert</span>
+          <span><i class="dot dot-moderate"></i> Moderate Desert</span>
+          <span><i class="dot dot-fragile"></i> Fragile Single-Grocer</span>
+          <span><i class="dot dot-pantry"></i> Pantry / Market</span>
+          <span><i class="dot dot-candidate"></i> Corner-Store Candidate</span>
+        </div>
+        <div class="map-filters">
+          <label><input type="checkbox" id="toggle-resources" checked /> Resources</label>
+          <button class="btn-ghost" id="btn-clear-sim" hidden>Clear Simulation</button>
+        </div>
+      </div>
+
+      <div id="map"></div>
+
+      <div class="sim-hud" id="sim-hud" hidden>
+        <div class="sim-hud-header">
+          <div>
+            <span class="sim-tag" id="sim-type-tag">Counterfactual Simulation</span>
+            <h3 id="sim-title">Target Site</h3>
+          </div>
+          <button class="btn-ghost" id="btn-close-hud">✕</button>
+        </div>
+        <div class="sim-metrics" id="sim-metrics"></div>
+        <div class="sim-grants" id="sim-grants"></div>
+      </div>
+    </section>
+
+    <aside class="chat-pane">
+      <div class="chat-header">
+        <div>
+          <h2 id="chat-mode-title">Planner &amp; Counterfactual Simulator Agent</h2>
+          <p id="chat-mode-desc">Powered by Google ADK v2 · BigQuery GIS · Gemini</p>
+        </div>
+        <span class="agent-chip" id="active-agent-chip">Coordinator → 3 Sub-Agents</span>
+      </div>
+
+      <div class="quick-prompts" id="quick-prompts"></div>
+
+      <div class="messages" id="messages">
+        <div class="msg msg-assistant">
+          <div class="msg-body">
+            Welcome to <strong>HarvestBridge AI</strong>. Select any Census tract on the map to run a counterfactual intervention simulation, or ask me to:
+            <ul>
+              <li>Compare <strong>urban transit</strong> vs <strong>rural/frontier</strong> food deserts across Oregon, PNW, or the US</li>
+              <li>Spot <strong>Fragile Single-Grocer</strong> tracts (1 closure away from desert status)</li>
+              <li>Simulate a <strong>mobile pantry</strong> or <strong>corner-store SNAP upgrade</strong> and draft a <strong>USDA HFFI / GusNIP grant brief</strong></li>
+              <li>Switch to <strong>Resident Navigator</strong> for no-car / transit-accessible pantries &amp; Double Up Food Bucks markets</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <form class="chat-input-bar" id="chat-form">
+        <input
+          type="text"
+          id="chat-input"
+          placeholder="Ask HarvestBridge AI (e.g., Simulate a mobile pantry in Rockwood or Malheur County)..."
+          autocomplete="off"
+          required
+        />
+        <button type="submit" id="send-btn">Send</button>
+      </form>
+    </aside>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
