@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from typing import Any, Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 RegionScope = Literal["oregon", "pnw", "us"]
@@ -53,6 +53,11 @@ class CensusTract(BaseModel):
     desert_status: DesertStatus
     primary_barrier: str
 
+    @field_validator("tract_fips", mode="before")
+    @classmethod
+    def _coerce_fips(cls, v: Any) -> str:
+        return str(v).strip().zfill(11)
+
 
 class FoodResource(BaseModel):
     resource_id: str
@@ -80,6 +85,11 @@ class FoodResource(BaseModel):
     languages: str = "English, Spanish"
     notes: str = ""
     distance_miles: float | None = None
+
+    @field_validator("zip_code", mode="before")
+    @classmethod
+    def _coerce_zip(cls, v: Any) -> str:
+        return str(v).strip().zfill(5)
 
 
 class InterventionSimulation(BaseModel):

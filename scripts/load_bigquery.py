@@ -78,7 +78,9 @@ def main() -> None:
     client.query(
         f"""
         CREATE OR REPLACE TABLE `{args.project}.{args.dataset}.census_food_deserts` AS
-        SELECT *, ST_GEOGPOINT(lon, lat) AS geom
+        SELECT LPAD(CAST(tract_fips AS STRING), 11, '0') AS tract_fips,
+               * EXCEPT(tract_fips),
+               ST_GEOGPOINT(lon, lat) AS geom
         FROM `{tracts_staging}`
         """
     ).result()
@@ -86,7 +88,9 @@ def main() -> None:
     client.query(
         f"""
         CREATE OR REPLACE TABLE `{args.project}.{args.dataset}.food_resources` AS
-        SELECT *, ST_GEOGPOINT(lon, lat) AS geom
+        SELECT LPAD(CAST(zip_code AS STRING), 5, '0') AS zip_code,
+               * EXCEPT(zip_code),
+               ST_GEOGPOINT(lon, lat) AS geom
         FROM `{res_staging}`
         """
     ).result()
