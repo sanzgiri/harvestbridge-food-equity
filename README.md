@@ -9,6 +9,7 @@
 ### Documentation
 * **[What, Why, and How (`docs/WHAT_WHY_HOW.md`)](docs/WHAT_WHY_HOW.md)** — Full problem statement, why Oregon → PNW → US matters, multi-agent ADK architecture, scoring & counterfactual math, and data provenance.
 * **[2.5-Minute Demo Script (`docs/DEMO_SCRIPT.md`)](docs/DEMO_SCRIPT.md)** — Shot-by-shot live demo walkthrough for judges.
+* **[Status & Next Steps (`docs/NEXT_STEPS.md`)](docs/NEXT_STEPS.md)** — Completed milestones, January 2027 Phase III submission checklist, and high-ROI upgrade roadmap.
 * **[License (`LICENSE`)](LICENSE)** — Apache License 2.0.
 
 ---
