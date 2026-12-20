@@ -70,6 +70,7 @@
           <span><i class="dot dot-candidate"></i> Corner-Store Candidate</span>
         </div>
         <div class="map-filters">
+          <label><input type="checkbox" id="toggle-polygons" checked /> Tract Polygons</label>
           <label><input type="checkbox" id="toggle-resources" checked /> Resources</label>
           <button class="btn-ghost" id="btn-clear-sim" hidden>Clear Simulation</button>
         </div>
@@ -83,9 +84,14 @@
             <span class="sim-tag" id="sim-type-tag">Counterfactual Simulation</span>
             <h3 id="sim-title">Target Site</h3>
           </div>
-          <button class="btn-ghost" id="btn-close-hud">✕</button>
+          <div class="sim-hud-btns">
+            <button class="btn-hud" id="btn-hud-compare">Compare All 4</button>
+            <button class="btn-hud btn-hud-accent" id="btn-hud-export">Download Grant Brief (.md)</button>
+            <button class="btn-ghost" id="btn-close-hud">✕</button>
+          </div>
         </div>
         <div class="sim-metrics" id="sim-metrics"></div>
+        <div class="sim-compare" id="sim-compare" hidden></div>
         <div class="sim-grants" id="sim-grants"></div>
       </div>
     </section>
@@ -96,7 +102,16 @@
           <h2 id="chat-mode-title">Planner &amp; Counterfactual Simulator Agent</h2>
           <p id="chat-mode-desc">Powered by Google ADK v2 · BigQuery GIS · Gemini</p>
         </div>
-        <span class="agent-chip" id="active-agent-chip">Coordinator → 3 Sub-Agents</span>
+        <div class="chat-header-right">
+          <select id="lang-select" class="lang-select" title="Agent response language (Resident &amp; Planner)">
+            <option value="en">EN · English</option>
+            <option value="es">ES · Español</option>
+            <option value="ru">RU · Русский</option>
+            <option value="vi">VI · Tiếng Việt</option>
+            <option value="nv">NV · Diné Bizaad</option>
+          </select>
+          <span class="agent-chip" id="active-agent-chip">3 Sub-Agents</span>
+        </div>
       </div>
 
       <div class="quick-prompts" id="quick-prompts"></div>

@@ -8,21 +8,25 @@
 
 ### Documentation
 * **[What, Why, and How (`docs/WHAT_WHY_HOW.md`)](docs/WHAT_WHY_HOW.md)** — Full problem statement, why Oregon → PNW → US matters, multi-agent ADK architecture, scoring & counterfactual math, and data provenance.
+* **[Live ADK Evaluation Scorecard (`docs/EVAL_REPORT.md`)](docs/EVAL_REPORT.md)** — **8/8 (100%)** verified pass rate on live Cloud Run + BigQuery GIS across Planner, Grant Brief, 4-Way Compare, and Multilingual Resident tests.
 * **[2.5-Minute Demo Script (`docs/DEMO_SCRIPT.md`)](docs/DEMO_SCRIPT.md)** — Shot-by-shot live demo walkthrough for judges.
-* **[Status & Next Steps (`docs/NEXT_STEPS.md`)](docs/NEXT_STEPS.md)** — Completed milestones, January 2027 Phase III submission checklist, and high-ROI upgrade roadmap.
+* **[Status & Next Steps (`docs/NEXT_STEPS.md`)](docs/NEXT_STEPS.md)** — Completed milestones, January 2027 Phase III submission checklist, and remaining optional items.
 * **[License (`LICENSE`)](LICENSE)** — Apache License 2.0.
 
 ---
 
-## Nationwide Scale (Real 2025 Federal Data in BigQuery GIS)
+## Nationwide Scale (Real 2025 Federal Data + Public BigQuery GIS)
 
-Powered by the **2025 USDA Economic Research Service (ERS) SNAP-Authorized Retailer Access Map (SRAM)** road driving-distance dataset joined with the **U.S. Census Bureau 2023 National Tract Gazetteer**:
+Powered by:
+* **2025 USDA ERS SNAP-Authorized Retailer Access Map (SRAM)** road driving-distance Census tracts (**82,986** tracts across all 50 states + DC)
+* **Google BigQuery Public Dataset (`bigquery-public-data.geo_census_tracts`)** — **100% (82,986 / 82,986)** matched Census tract boundary polygons rendered directly on the map
+* **2005–2025 USDA FNS SNAP Retailer Locator** — **248,752** active nationwide geocoded food resources (`44,088` supermarkets, `3,741` farmers markets, `25,255` SNAP grocers, `175,642` corner-store upgrade candidates + curated food pantries), spatially joined via BigQuery `ST_DWITHIN`
 
-| Scope | Census Tracts Monitored | Active Food Deserts | Urban vs. Rural/Frontier | Fragile Single-Grocer Alerts | Residents in Food Deserts |
-| :--- | ---: | ---: | ---: | ---: | ---: |
-| **Oregon (Pilot)** | 998 | 202 | 182 urban · 20 rural/frontier | 26 | 912,134 |
-| **Pacific Northwest (OR · WA · ID)** | 3,230 | 719 | 648 urban · 71 rural/frontier | 63 | 3,209,453 |
-| **United States (50 States + DC)** | **82,986** | **17,299** | **15,401 urban · 1,898 rural/frontier** | **2,282** | **69,277,138** |
+| Scope | Census Tracts + Polygons | Active Food Deserts | Geometry-Verified Fragile Single-Grocer Alerts | Residents in Food Deserts |
+| :--- | ---: | ---: | ---: | ---: |
+| **Oregon (Pilot)** | 998 | 202 (`182` urban · `20` rural/frontier) | 19 | 912,134 |
+| **Pacific Northwest (OR · WA · ID)** | 3,230 | 719 (`648` urban · `71` rural/frontier) | 63+ | 3,209,453 |
+| **United States (50 States + DC)** | **82,986** | **17,299** (`15,401` urban · `1,898` rural/frontier) | **2,828** | **69,277,138** |
 
 ---
 
@@ -34,20 +38,21 @@ Open **https://harvestbridge-food-equity-102253373633.us-west1.run.app** in any 
    * **Oregon Pilot** (`998` tracts) → **PNW (OR·WA·ID)** (`3,230` tracts) → **United States** (`82,986` tracts).
    * Top KPI cards update live from BigQuery GIS aggregations; map markers highlight the highest-severity deserts (red/orange) and fragile single-grocer alerts (amber).
 2. **Use Planner & Simulator Mode (Default):**
-   * **Click any tract dot on the map** to inspect its exact 11-digit Census Tract FIPS, severity & fragility scores, SNAP/zero-vehicle counts, and click **Simulate Mobile Pantry Here**, **Simulate Corner-Store SNAP Upgrade**, or **Draft USDA Grant Brief**.
+   * **Shaded Tract Polygons:** Toggle **Tract Polygons** in the map toolbar to view real Census tract boundary polygons from `bigquery-public-data.geo_census_tracts`.
+   * **Click any tract polygon on the map** to inspect its exact 11-digit Census Tract FIPS, severity & fragility scores, SNAP/zero-vehicle counts, and click **Simulate Mobile Pantry Here**, **Compare All 4 Interventions (ROI)**, or **Download USDA Grant Brief (.md)**.
    * **Click the amber "Fragile Single-Grocer Alerts" KPI card** to immediately surface single-point-of-failure communities at risk of flipping into deserts if one supermarket closes.
    * **Chat with the ADK Multi-Agent Coordinator** using the quick-prompt chips or custom questions:
      * *"Rank Oregon urban vs rural/frontier food deserts"*
      * *"Show fragile single-grocer alerts in PNW"*
-     * *"Simulate a mobile pantry in Rockwood and compare with a corner-store SNAP upgrade"*
+     * *"Compare all 4 interventions in Rockwood"*
      * *"Draft a USDA HFFI grant brief for Malheur County"*
    * Expand **ADK Agent & GIS Tool Trace** under any response to inspect which ADK sub-agents and BigQuery GIS tools ran.
-3. **Switch to Resident Navigator Mode (Top Bar):**
-   * Ask in plain language for local food assistance, including no-car / transit and SNAP/WIC filters:
+3. **Switch to Resident Navigator Mode (Top Bar) — Multilingual (`EN · ES · RU · VI · NV`):**
+   * Pick your language from the chat header dropdown (`English`, `Español`, `Русский`, `Tiếng Việt`, `Diné Bizaad`) and search any US city, neighborhood, or 5-digit ZIP code across all **248,752 active USDA SNAP retailers** + curated food pantries:
      * *"Find transit-accessible pantries near Rockwood (no car)"*
-     * *"Where can I use Double Up Food Bucks in Portland?"*
+     * *"Busco bancos de comida o mercados con SNAP cerca de Rockwood sin carro"*
+     * *"SNAP grocers & markets in ZIP 97233"*
      * *"Food pantries near Burns, OR"*
-     * *"SNAP & WIC resources in South Tacoma"*
 
 ---
 
@@ -67,15 +72,20 @@ curl -s "$BASE/api/summary?scope=oregon"
 # 3. Top priority food deserts & fragile alerts
 curl -s "$BASE/api/tracts?scope=pnw&status=priority&limit=10"
 
-# 4. Run a counterfactual intervention simulation (BigQuery GIS ST_DWITHIN)
-curl -s -X POST "$BASE/api/simulate" \
+# 4. Run a 4-way counterfactual ROI comparison (BigQuery GIS ST_DWITHIN)
+curl -s -X POST "$BASE/api/compare" \
   -H "Content-Type: application/json" \
-  -d '{"target_query": "Rockwood", "intervention_type": "mobile_pantry"}'
+  -d '{"target_query": "Rockwood"}'
 
-# 5. Chat with the live Google ADK v2 multi-agent system
+# 5. Export a cited USDA HFFI / GusNIP grant brief (.md)
+curl -s -X POST "$BASE/api/grant-brief" \
+  -H "Content-Type: application/json" \
+  -d '{"target_query": "Rockwood", "intervention_type": "corner_store_upgrade"}'
+
+# 6. Chat with the live Google ADK v2 multi-agent system (supports language: en|es|ru|vi|nv)
 curl -s -X POST "$BASE/api/chat" \
   -H "Content-Type: application/json" \
-  -d '{"message": "Show fragile single-grocer alerts in Oregon", "mode": "planner", "scope": "oregon"}'
+  -d '{"message": "Show fragile single-grocer alerts in Oregon", "mode": "planner", "scope": "oregon", "language": "en"}'
 ```
 
 ---

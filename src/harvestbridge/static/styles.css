@@ -272,7 +272,57 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
+  gap: 8px;
   margin-bottom: 8px;
+}
+
+.sim-hud-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.btn-hud {
+  background: #1e293b;
+  border: 1px solid #38bdf8;
+  color: #e0f2fe;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.btn-hud:hover { background: #0284c7; color: #fff; }
+
+.btn-hud-accent {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: #10b981;
+  color: #6ee7b7;
+}
+
+.btn-hud-accent:hover { background: #10b981; color: #041d15; }
+
+.sim-compare {
+  margin-bottom: 8px;
+  overflow-x: auto;
+}
+
+.chat-header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lang-select {
+  background: #0d1526;
+  color: #e2e8f0;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font-size: 11px;
+  padding: 3px 6px;
+  cursor: pointer;
 }
 
 .sim-tag {

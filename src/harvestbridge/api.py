@@ -70,6 +70,7 @@ def get_tracts(
     status: str | None = Query(default=None),
     sort_by: str = Query(default="desert_severity_score"),
     limit: int = Query(default=100, ge=1, le=500),
+    include_geometry: bool = Query(default=False),
 ) -> dict[str, Any]:
     repo = get_repository()
     tracts = repo.list_tracts(
@@ -80,6 +81,7 @@ def get_tracts(
         status=status,
         sort_by=sort_by,
         limit=limit,
+        include_geometry=include_geometry,
     )
     return {
         "scope": scope,
@@ -147,6 +149,36 @@ def simulate_endpoint(req: SimulationRequest) -> dict[str, Any]:
     return sim.model_dump()
 
 
+@app.post("/api/compare")
+def compare_endpoint(req: SimulationRequest) -> dict[str, Any]:
+    repo = get_repository()
+    lat, lon, label = req.target_lat, req.target_lon, req.target_label
+    if lat is None or lon is None:
+        if not req.target_query:
+            raise HTTPException(status_code=400, detail="Provide target_query or target_lat/target_lon.")
+        tract = repo.get_tract(req.target_query.strip()) or repo.find_tract_by_query(req.target_query)
+        if tract is None:
+            raise HTTPException(status_code=404, detail=f"No tract found matching '{req.target_query}'.")
+        lat, lon = tract.lat, tract.lon
+        label = label or f"{tract.community_name} ({tract.county_name}, {tract.state_abbr})"
+    return repo.compare_interventions(lat, lon, label or f"Site ({lat:.3f}, {lon:.3f})")
+
+
+@app.post("/api/grant-brief")
+def grant_brief_endpoint(req: SimulationRequest) -> dict[str, Any]:
+    from harvestbridge.tools import draft_grant_brief
+
+    query = req.target_query or ""
+    if not query:
+        raise HTTPException(status_code=400, detail="Provide target_query (tract FIPS or community name).")
+    brief = draft_grant_brief(target_query=query, intervention_type=req.intervention_type)
+    if "error" in brief:
+        raise HTTPException(status_code=404, detail=brief["error"])
+    safe_slug = "".join(c if c.isalnum() else "_" for c in query).strip("_").lower()[:36] or "grant_brief"
+    brief["filename"] = f"harvestbridge_grant_brief_{safe_slug}_{req.intervention_type}.md"
+    return brief
+
+
 @app.post("/api/chat", response_model=ChatResponse)
 async def chat_endpoint(req: ChatRequest) -> ChatResponse:
     runtime = get_runtime()
@@ -154,6 +186,7 @@ async def chat_endpoint(req: ChatRequest) -> ChatResponse:
         message=req.message,
         mode=req.mode,
         scope=req.scope,
+        language=req.language,
         session_id=req.session_id,
     )
 

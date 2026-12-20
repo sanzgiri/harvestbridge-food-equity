@@ -1,10 +1,13 @@
 const state = {
   scope: "oregon",
   mode: "planner",
+  language: "en",
   sessionId: null,
   tracts: [],
   resources: [],
   showResources: true,
+  showPolygons: true,
+  activeSim: null,
 };
 
 const SCOPE_VIEWS = {
@@ -17,7 +20,7 @@ const QUICK_PROMPTS = {
   planner: [
     "Rank Oregon urban vs rural/frontier food deserts",
     "Show fragile single-grocer alerts",
-    "Simulate mobile pantry in Rockwood",
+    "Compare all 4 interventions in Rockwood",
     "Simulate corner-store SNAP upgrade in Malheur",
     "Draft USDA HFFI grant brief for Warm Springs",
     "Compare PNW and nationwide hotspots",
@@ -25,9 +28,9 @@ const QUICK_PROMPTS = {
   resident: [
     "Find transit-accessible pantries near Rockwood (no car)",
     "Where can I use Double Up Food Bucks in Portland?",
+    "SNAP grocers & markets in ZIP 97233",
     "Food pantries near Burns, OR",
     "SNAP & WIC resources in South Tacoma",
-    "Free fresh produce near Fresno",
   ],
 };
 
@@ -149,8 +152,8 @@ async function refreshScope(scope, fly = true) {
 
   const [sumRes, tractRes, resRes] = await Promise.all([
     fetch(`/api/summary?scope=${scope}`),
-    fetch(`/api/tracts?scope=${scope}&status=priority&limit=250`),
-    fetch(`/api/resources?scope=${scope}&limit=250`),
+    fetch(`/api/tracts?scope=${scope}&status=priority&limit=220&include_geometry=true`),
+    fetch(`/api/resources?scope=${scope}&limit=200`),
   ]);
 
   const summary = await sumRes.json();
@@ -212,15 +215,42 @@ function renderMapLayers(highlightFips = null) {
           <button class="popup-btn" onclick="window.runQuickSim('${escapeHtml(t.tract_fips)}','mobile_pantry')">
             Simulate Mobile Pantry Here
           </button>
-          <button class="popup-btn" onclick="window.runQuickSim('${escapeHtml(t.tract_fips)}','corner_store_upgrade')">
-            Simulate Corner-Store SNAP Upgrade
+          <button class="popup-btn" onclick="window.runCompare('${escapeHtml(t.tract_fips)}')">
+            Compare All 4 Interventions (ROI)
           </button>
-          <button class="popup-btn" onclick="window.askAgent('Draft a USDA HFFI grant brief for ${escapeHtml(t.community_name)} (${escapeHtml(t.tract_fips)})')">
-            Draft USDA Grant Brief
+          <button class="popup-btn" onclick="window.downloadGrantBrief('${escapeHtml(t.tract_fips)}','mobile_pantry')">
+            Download USDA Grant Brief (.md)
           </button>
         </div>
       </div>
     `;
+
+    if (state.showPolygons && t.tract_geojson) {
+      try {
+        const geo = JSON.parse(t.tract_geojson);
+        const poly = L.geoJSON(geo, {
+          style: {
+            color: isHl ? "#38bdf8" : color,
+            weight: isHl ? 2.5 : 1.2,
+            fillColor: color,
+            fillOpacity: hlSet && !isHl ? 0.16 : 0.42,
+          },
+        });
+        poly.bindPopup(popupHtml);
+        poly.addTo(tractLayer);
+        continue;
+      } catch (_) {
+        // fallback to circleMarker if geometry cannot be parsed
+      }
+    }
+
+    const marker = L.circleMarker([t.lat, t.lon], {
+      radius: isHl ? radius + 4 : radius,
+      color: isHl ? "#38bdf8" : color,
+      weight: isHl ? 3 : 1.5,
+      fillColor: color,
+      fillOpacity: hlSet && !isHl ? 0.25 : 0.65,
+    });
     marker.bindPopup(popupHtml);
     marker.addTo(tractLayer);
   }
@@ -255,7 +285,8 @@ function renderMapLayers(highlightFips = null) {
   }
 }
 
-function showSimulationOverlay(sim) {
+function showSimulationOverlay(sim, comparisonData = null) {
+  state.activeSim = sim;
   simLayer.clearLayers();
   const meters = sim.coverage_radius_miles * 1609.344;
   L.circle([sim.target_lat, sim.target_lon], {
@@ -288,6 +319,27 @@ function showSimulationOverlay(sim) {
     <div class="sim-stat"><span>Cost / HH Lifted</span><strong>$${Number(sim.cost_per_household_lifted_usd).toLocaleString()}</strong></div>
     <div class="sim-stat"><span>Annual Budget</span><strong>$${Number(sim.estimated_annual_cost_usd).toLocaleString()}</strong></div>
   `;
+
+  const cmpEl = document.getElementById("sim-compare");
+  if (comparisonData && comparisonData.comparisons) {
+    const rows = comparisonData.comparisons
+      .map(
+        (c) =>
+          `<tr><td><code>${escapeHtml(c.intervention_type)}</code></td>` +
+          `<td>$${Number(c.estimated_annual_cost_usd).toLocaleString()}</td>` +
+          `<td>${Number(c.low_income_households_lifted).toLocaleString()}</td>` +
+          `<td>${Number(c.zero_vehicle_households_reached).toLocaleString()}</td>` +
+          `<td><strong>$${Number(c.cost_per_household_lifted_usd).toLocaleString()}</strong></td></tr>`
+      )
+      .join("");
+    cmpEl.innerHTML =
+      `<table class="md-table"><thead><tr><th>Intervention</th><th>Annual Cost</th><th>LI HH Lifted</th><th>Zero-Car HH</th><th>Cost / HH</th></tr></thead><tbody>${rows}</tbody></table>`;
+    cmpEl.hidden = false;
+  } else {
+    cmpEl.hidden = true;
+    cmpEl.innerHTML = "";
+  }
+
   document.getElementById("sim-grants").textContent =
     `Eligible Grants: ${(sim.recommended_grant_programs || []).join(" · ")}`;
   document.getElementById("sim-hud").hidden = false;
@@ -295,10 +347,44 @@ function showSimulationOverlay(sim) {
 }
 
 function clearSimulation() {
+  state.activeSim = null;
   simLayer.clearLayers();
   document.getElementById("sim-hud").hidden = true;
+  document.getElementById("sim-compare").hidden = true;
   document.getElementById("btn-clear-sim").hidden = true;
 }
+
+window.runCompare = async function (tractOrQuery) {
+  const res = await fetch("/api/compare", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ target_query: tractOrQuery }),
+  });
+  if (!res.ok) return;
+  const cmp = await res.json();
+  if (cmp.comparisons && cmp.comparisons.length > 0) {
+    showSimulationOverlay(cmp.comparisons[0], cmp);
+  }
+};
+
+window.downloadGrantBrief = async function (tractOrQuery, interventionType = "mobile_pantry") {
+  const res = await fetch("/api/grant-brief", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ target_query: tractOrQuery, intervention_type: interventionType }),
+  });
+  if (!res.ok) return;
+  const data = await res.json();
+  const blob = new Blob([data.markdown_brief || ""], { type: "text/markdown;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = data.filename || "harvestbridge_grant_brief.md";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+};
 
 window.runQuickSim = async function (tractFips, interventionType) {
   const res = await fetch("/api/simulate", {
@@ -394,6 +480,10 @@ async function applyMapActions(actions) {
       }
     } else if (act.action_type === "show_simulation") {
       showSimulationOverlay(act.payload);
+    } else if (act.action_type === "show_comparison") {
+      if (act.payload.comparisons && act.payload.comparisons.length > 0) {
+        showSimulationOverlay(act.payload.comparisons[0], act.payload);
+      }
     } else if (act.action_type === "show_resources") {
       if (act.payload.center_lat && act.payload.center_lon) {
         map.flyTo([act.payload.center_lat, act.payload.center_lon], 11, { duration: 0.7 });
@@ -422,6 +512,7 @@ document.getElementById("chat-form").addEventListener("submit", async (e) => {
         message: text,
         mode: state.mode,
         scope: state.scope,
+        language: state.language,
         session_id: state.sessionId,
       }),
     });
@@ -451,6 +542,27 @@ document.querySelectorAll("#mode-switcher .seg-btn").forEach((btn) => {
 document.getElementById("toggle-resources").addEventListener("change", (e) => {
   state.showResources = e.target.checked;
   renderMapLayers();
+});
+
+document.getElementById("toggle-polygons").addEventListener("change", (e) => {
+  state.showPolygons = e.target.checked;
+  renderMapLayers();
+});
+
+document.getElementById("lang-select").addEventListener("change", (e) => {
+  state.language = e.target.value;
+});
+
+document.getElementById("btn-hud-compare").addEventListener("click", () => {
+  if (state.activeSim && state.activeSim.tracts_impacted && state.activeSim.tracts_impacted[0]) {
+    window.runCompare(state.activeSim.tracts_impacted[0].tract_fips);
+  }
+});
+
+document.getElementById("btn-hud-export").addEventListener("click", () => {
+  if (state.activeSim && state.activeSim.tracts_impacted && state.activeSim.tracts_impacted[0]) {
+    window.downloadGrantBrief(state.activeSim.tracts_impacted[0].tract_fips, state.activeSim.intervention_type);
+  }
 });
 
 document.getElementById("kpi-fragile-card").addEventListener("click", () => {

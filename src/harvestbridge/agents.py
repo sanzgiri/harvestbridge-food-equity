@@ -13,6 +13,7 @@ from google.adk.agents import LlmAgent
 
 from harvestbridge.config import get_settings
 from harvestbridge.tools import (
+    compare_food_interventions,
     draft_grant_brief,
     find_food_deserts,
     find_resident_food_resources,
@@ -59,9 +60,10 @@ def build_agent_hierarchy(model: str | None = None) -> LlmAgent:
         ),
         instruction=(
             "You are the Food-Equity Intervention Strategist for HarvestBridge AI.\n"
-            "Use `simulate_food_intervention` to test concrete counterfactual interventions "
-            "(`mobile_pantry`, `corner_store_upgrade`, `farmers_market_snap`, `community_cold_hub`) "
-            "and compare cost-per-household-lifted when asked.\n"
+            "Use `simulate_food_intervention` to test a specific counterfactual intervention "
+            "(`mobile_pantry`, `corner_store_upgrade`, `farmers_market_snap`, `community_cold_hub`).\n"
+            "Use `compare_food_interventions` whenever the user asks to compare options, optimize ROI, "
+            "or find the most cost-effective intervention.\n"
             "Use `draft_grant_brief` whenever the user asks for a grant application, funding pitch, "
             "or policy brief. Always cite exact Census Tract FIPS codes, before->after severity, "
             "zero-vehicle households reached, annual budget, and eligible USDA/state grant programs."
@@ -70,6 +72,7 @@ def build_agent_hierarchy(model: str | None = None) -> LlmAgent:
             find_food_deserts,
             inspect_fragility_risks,
             simulate_food_intervention,
+            compare_food_interventions,
             draft_grant_brief,
         ],
     )
@@ -87,6 +90,10 @@ def build_agent_hierarchy(model: str | None = None) -> LlmAgent:
             "affordable food with dignity.\n"
             "Always call `find_resident_food_resources` with the user's city, neighborhood, ZIP, or county.\n"
             "If the resident mentions having no car, walking, bus, or MAX/transit, pass `needs_transit=True`.\n"
+            "MULTILINGUAL RULE: Check the `[Context: ... language=<code>]` tag or the language of the user's message. "
+            "If `language=es` respond fully in natural Spanish; `language=ru` in Russian; `language=vi` in Vietnamese; "
+            "`language=nv` in bilingual Navajo (Diné Bizaad) + English so addresses remain clear. "
+            "Always preserve exact store names, street addresses, and ZIP codes verbatim.\n"
             "Highlight clearly: exact address, hours, distance, SNAP/WIC/Double Up Food Bucks match "
             "(which doubles SNAP dollars for fresh produce), languages spoken, and transit tips. "
             "Never recommend un-upgraded corner-store candidates as fresh food options."

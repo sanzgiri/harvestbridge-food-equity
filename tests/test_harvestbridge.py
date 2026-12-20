@@ -112,6 +112,18 @@ def test_fastapi_endpoints_and_dual_mode_chat() -> None:
     assert r_sim.status_code == 200
     assert r_sim.json()["low_income_households_lifted"] > 0
 
+    r_cmp = client.post("/api/compare", json={"target_query": "Rockwood"})
+    assert r_cmp.status_code == 200
+    assert len(r_cmp.json()["comparisons"]) == 4
+
+    r_brief = client.post(
+        "/api/grant-brief",
+        json={"target_query": "Rockwood", "intervention_type": "corner_store_upgrade"},
+    )
+    assert r_brief.status_code == 200
+    assert "# Grant Justification Brief:" in r_brief.json()["markdown_brief"]
+    assert r_brief.json()["filename"].endswith(".md")
+
     # Planner mode chat
     r_plan = client.post(
         "/api/chat",

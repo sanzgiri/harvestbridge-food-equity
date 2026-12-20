@@ -52,6 +52,7 @@ class CensusTract(BaseModel):
     fragility_score: float
     desert_status: DesertStatus
     primary_barrier: str
+    tract_geojson: str | None = None
 
     @field_validator("tract_fips", mode="before")
     @classmethod
@@ -115,11 +116,12 @@ class ChatRequest(BaseModel):
     message: str
     mode: AgentMode = "planner"
     scope: RegionScope = "oregon"
+    language: str = "en"
     session_id: str | None = None
 
 
 class MapAction(BaseModel):
-    action_type: Literal["focus_tracts", "show_simulation", "show_resources", "set_scope"]
+    action_type: Literal["focus_tracts", "show_simulation", "show_comparison", "show_resources", "set_scope"]
     payload: dict[str, Any]
 
 

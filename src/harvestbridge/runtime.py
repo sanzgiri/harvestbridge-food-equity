@@ -16,6 +16,7 @@ from harvestbridge.config import get_settings
 from harvestbridge.data_layer import get_repository
 from harvestbridge.models import AgentMode, ChatResponse, MapAction, RegionScope
 from harvestbridge.tools import (
+    compare_food_interventions,
     draft_grant_brief,
     find_food_deserts,
     find_resident_food_resources,
@@ -60,6 +61,7 @@ class AgentRuntime:
         message: str,
         mode: AgentMode = "planner",
         scope: RegionScope = "oregon",
+        language: str = "en",
         session_id: str | None = None,
     ) -> ChatResponse:
         sid = session_id or f"sess-{uuid.uuid4().hex[:10]}"
@@ -69,7 +71,7 @@ class AgentRuntime:
 
         if settings.llm_configured:
             try:
-                reply = await self._run_adk_gemini(message, mode, scope, sid, trace)
+                reply = await self._run_adk_gemini(message, mode, scope, language, sid, trace)
                 return ChatResponse(
                     reply=reply,
                     session_id=sid,
@@ -107,11 +109,12 @@ class AgentRuntime:
         message: str,
         mode: AgentMode,
         scope: RegionScope,
+        language: str,
         session_id: str,
         trace: list[dict[str, Any]],
     ) -> str:
         runner = self._ensure_runner()
-        enriched = f"[Context: mode={mode}, scope={scope}]\n{message}"
+        enriched = f"[Context: mode={mode}, scope={scope}, language={language}]\n{message}"
         content = types.Content(role="user", parts=[types.Part.from_text(text=enriched)])
 
         final_parts: list[str] = []
@@ -241,6 +244,26 @@ class AgentRuntime:
                 f"- SNAP households reached: **{out['snap_households_reached']:,}**\n"
                 f"- Cost efficiency: **${out['cost_per_household_lifted_usd']:,.2f} per household lifted**\n"
                 f"- Fragile single-grocer tracts stabilized: **{out['fragile_tracts_stabilized']}**"
+            )
+
+        # 2b. 4-Way Intervention Comparison
+        if "compare" in text and any(k in text for k in ("intervention", "option", "all 4", "roi", "mobile", "corner")):
+            target = self._extract_location(message) or ("Rockwood" if eff_scope == "oregon" else "South Tacoma")
+            cmp = compare_food_interventions(target_query=target)
+            if "error" in cmp:
+                return cmp["error"]
+            rows_md = "\n".join(
+                f"| `{c['intervention_type']}` | ${c['estimated_annual_cost_usd']:,} | "
+                f"{c['low_income_households_lifted']:,} | {c['zero_vehicle_households_reached']:,} | "
+                f"**${c['cost_per_household_lifted_usd']:,.2f}** |"
+                for c in cmp["comparisons"]
+            )
+            return (
+                f"### 4-Way Intervention ROI Comparison — {cmp['target_label']}\n\n"
+                f"| Intervention | Annual Cost | LI HH Lifted | Zero-Car HH | Cost / HH |\n"
+                f"| :--- | ---: | ---: | ---: | ---: |\n{rows_md}\n\n"
+                f"- **Best Cost Efficiency:** `{cmp['best_cost_efficiency']}`\n"
+                f"- **Highest Total Reach:** `{cmp['highest_total_reach']}`"
             )
 
         # 3. Counterfactual intervention simulation

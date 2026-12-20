@@ -282,6 +282,7 @@ class LocalSQLiteRepository:
         status: str | None = None,
         sort_by: str = "desert_severity_score",
         limit: int = 100,
+        include_geometry: bool = False,
     ) -> list[CensusTract]:
         clauses: list[str] = []
         params: list[Any] = []
@@ -628,6 +629,27 @@ class LocalSQLiteRepository:
         self._log_simulation(sim)
         return sim
 
+    def compare_interventions(
+        self,
+        target_lat: float,
+        target_lon: float,
+        target_label: str,
+    ) -> dict[str, Any]:
+        sims = [
+            self.simulate_intervention(itype, target_lat, target_lon, target_label)
+            for itype in ("corner_store_upgrade", "farmers_market_snap", "mobile_pantry", "community_cold_hub")
+        ]
+        by_cost = sorted(sims, key=lambda s: s.cost_per_household_lifted_usd)
+        by_reach = sorted(sims, key=lambda s: s.low_income_households_lifted, reverse=True)
+        return {
+            "target_label": target_label,
+            "target_lat": target_lat,
+            "target_lon": target_lon,
+            "best_cost_efficiency": by_cost[0].intervention_type,
+            "highest_total_reach": by_reach[0].intervention_type,
+            "comparisons": [s.model_dump() for s in by_cost],
+        }
+
     def _log_simulation(self, sim: InterventionSimulation) -> None:
         with self._connect() as conn:
             conn.execute(
@@ -668,6 +690,7 @@ class BigQueryGISRepository:
         self.dataset_id = dataset_id
         self.client = bigquery.Client(project=project_id)
         self.tracts_table = f"`{project_id}.{dataset_id}.census_food_deserts`"
+        self.boundaries_table = f"`{project_id}.{dataset_id}.tract_boundaries`"
         self.resources_table = f"`{project_id}.{dataset_id}.food_resources`"
         self.log_table = f"`{project_id}.{dataset_id}.interventions_log`"
         # Quick probe so auto-mode gracefully falls back if dataset isn't loaded yet
@@ -682,6 +705,7 @@ class BigQueryGISRepository:
         status: str | None = None,
         sort_by: str = "desert_severity_score",
         limit: int = 100,
+        include_geometry: bool = False,
     ) -> list[CensusTract]:
         from google.cloud import bigquery
 
@@ -689,46 +713,56 @@ class BigQueryGISRepository:
         params: list[Any] = []
 
         if state:
-            clauses.append("UPPER(state_abbr) = @state")
+            clauses.append("UPPER(t.state_abbr) = @state")
             params.append(bigquery.ScalarQueryParameter("state", "STRING", state.upper()))
         else:
             states = scope_states(scope)
             if states:
-                clauses.append("state_abbr IN UNNEST(@states)")
+                clauses.append("t.state_abbr IN UNNEST(@states)")
                 params.append(bigquery.ArrayQueryParameter("states", "STRING", list(states)))
 
         if county:
-            clauses.append("LOWER(county_name) LIKE @county")
+            clauses.append("LOWER(t.county_name) LIKE @county")
             params.append(bigquery.ScalarQueryParameter("county", "STRING", f"%{county.lower()}%"))
 
         if urban_rural:
-            clauses.append("LOWER(urban_rural) = @urban_rural")
+            clauses.append("LOWER(t.urban_rural) = @urban_rural")
             params.append(bigquery.ScalarQueryParameter("urban_rural", "STRING", urban_rural.lower()))
 
         if status:
             if status.lower() == "priority":
-                clauses.append("desert_status IN ('severe_desert', 'moderate_desert', 'fragile_single_grocer')")
+                clauses.append("t.desert_status IN ('severe_desert', 'moderate_desert', 'fragile_single_grocer')")
             else:
-                clauses.append("LOWER(desert_status) = @status")
+                clauses.append("LOWER(t.desert_status) = @status")
                 params.append(bigquery.ScalarQueryParameter("status", "STRING", status.lower()))
 
         allowed_sorts = {
-            "desert_severity_score": "desert_severity_score DESC",
-            "fragility_score": "fragility_score DESC",
-            "zero_vehicle_households": "zero_vehicle_households DESC",
-            "snap_households": "snap_households DESC",
-            "nearest_supermarket_miles": "nearest_supermarket_miles DESC",
-            "poverty_rate": "poverty_rate DESC",
+            "desert_severity_score": "t.desert_severity_score DESC",
+            "fragility_score": "t.fragility_score DESC",
+            "zero_vehicle_households": "t.zero_vehicle_households DESC",
+            "snap_households": "t.snap_households DESC",
+            "nearest_supermarket_miles": "t.nearest_supermarket_miles DESC",
+            "poverty_rate": "t.poverty_rate DESC",
         }
-        order_clause = allowed_sorts.get(sort_by, "desert_severity_score DESC")
+        order_clause = allowed_sorts.get(sort_by, "t.desert_severity_score DESC")
         where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-        sql = f"""
-            SELECT * EXCEPT(geom)
-            FROM {self.tracts_table}
-            {where_sql}
-            ORDER BY {order_clause}
-            LIMIT @limit
-        """
+        if include_geometry:
+            sql = f"""
+                SELECT t.* EXCEPT(geom), b.tract_geojson
+                FROM {self.tracts_table} t
+                LEFT JOIN {self.boundaries_table} b USING (tract_fips)
+                {where_sql}
+                ORDER BY {order_clause}
+                LIMIT @limit
+            """
+        else:
+            sql = f"""
+                SELECT t.* EXCEPT(geom)
+                FROM {self.tracts_table} t
+                {where_sql}
+                ORDER BY {order_clause}
+                LIMIT @limit
+            """
         params.append(bigquery.ScalarQueryParameter("limit", "INT64", limit))
         job_config = bigquery.QueryJobConfig(query_parameters=params)
         rows = self.client.query(sql, job_config=job_config).result()
@@ -782,7 +816,14 @@ class BigQueryGISRepository:
         clauses: list[str] = []
         params: list[Any] = []
         select_extra = "NULL AS distance_miles"
-        order_sql = "ORDER BY name ASC"
+        order_sql = (
+            "ORDER BY CASE resource_type "
+            "WHEN 'food_pantry' THEN 1 "
+            "WHEN 'farmers_market' THEN 2 "
+            "WHEN 'snap_grocer' THEN 3 "
+            "WHEN 'supermarket' THEN 4 "
+            "ELSE 5 END, double_up_food_bucks DESC, name ASC"
+        )
 
         if near_lat is not None and near_lon is not None:
             select_extra = (
@@ -912,7 +953,25 @@ class BigQueryGISRepository:
         from google.cloud import bigquery
 
         profile = INTERVENTION_PROFILES[intervention_type]
-        radius = coverage_radius_miles or profile["default_radius_rural"]
+        if coverage_radius_miles is not None:
+            radius = coverage_radius_miles
+        else:
+            # Calibrate default urban vs rural/frontier radius from nearest tract
+            probe_sql = f"""
+                SELECT urban_rural
+                FROM {self.tracts_table}
+                ORDER BY ST_DISTANCE(geom, ST_GEOGPOINT(@lon, @lat)) ASC
+                LIMIT 1
+            """
+            probe_cfg = bigquery.QueryJobConfig(
+                query_parameters=[
+                    bigquery.ScalarQueryParameter("lat", "FLOAT64", target_lat),
+                    bigquery.ScalarQueryParameter("lon", "FLOAT64", target_lon),
+                ]
+            )
+            probe_rows = list(self.client.query(probe_sql, job_config=probe_cfg).result())
+            is_rural = bool(probe_rows and probe_rows[0]["urban_rural"] in ("rural", "frontier"))
+            radius = profile["default_radius_rural"] if is_rural else profile["default_radius_urban"]
         sql = f"""
             SELECT * EXCEPT(geom),
                    ROUND(ST_DISTANCE(geom, ST_GEOGPOINT(@lon, @lat)) / 1609.344, 2) AS dist_miles
@@ -1010,6 +1069,27 @@ class BigQueryGISRepository:
         except Exception:
             pass
         return sim
+
+    def compare_interventions(
+        self,
+        target_lat: float,
+        target_lon: float,
+        target_label: str,
+    ) -> dict[str, Any]:
+        sims = [
+            self.simulate_intervention(itype, target_lat, target_lon, target_label)
+            for itype in ("corner_store_upgrade", "farmers_market_snap", "mobile_pantry", "community_cold_hub")
+        ]
+        by_cost = sorted(sims, key=lambda s: s.cost_per_household_lifted_usd)
+        by_reach = sorted(sims, key=lambda s: s.low_income_households_lifted, reverse=True)
+        return {
+            "target_label": target_label,
+            "target_lat": target_lat,
+            "target_lon": target_lon,
+            "best_cost_efficiency": by_cost[0].intervention_type,
+            "highest_total_reach": by_reach[0].intervention_type,
+            "comparisons": [s.model_dump() for s in by_cost],
+        }
 
 
 _REPO_SINGLETON: LocalSQLiteRepository | BigQueryGISRepository | None = None
