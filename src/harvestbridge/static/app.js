@@ -192,14 +192,6 @@ function renderMapLayers(highlightFips = null) {
     const color = statusColor(t.desert_status);
     const radius = Math.max(7, Math.min(18, 6 + t.desert_severity_score / 9));
 
-    const marker = L.circleMarker([t.lat, t.lon], {
-      radius: isHl ? radius + 4 : radius,
-      color: isHl ? "#38bdf8" : color,
-      weight: isHl ? 3 : 1.5,
-      fillColor: color,
-      fillOpacity: hlSet && !isHl ? 0.25 : 0.65,
-    });
-
     const popupHtml = `
       <div style="min-width:230px;font-size:12px;">
         <div style="font-weight:700;font-size:13px;margin-bottom:3px;">${escapeHtml(t.community_name)}</div>
